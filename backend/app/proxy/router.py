@@ -107,54 +107,6 @@ async def find_site_by_host(host: str, db: AsyncSession) -> Optional[Site]:
     return None
 
 
-def is_safe_origin_url(url: str) -> bool:
-    """
-    SSRF protection: Check if the origin URL is safe to fetch.
-    
-    Blocks:
-    - localhost, 127.0.0.1
-    - Private IP ranges (10.x, 172.16-31.x, 192.168.x)
-    - Non-HTTP(S) schemes
-    
-    Args:
-        url: The origin URL to check
-    
-    Returns:
-        True if safe, False otherwise
-    """
-    try:
-        parsed = urlparse(url)
-        
-        # Only allow HTTP and HTTPS
-        if parsed.scheme not in ('http', 'https'):
-            return False
-        
-        hostname = parsed.hostname
-        if not hostname:
-            return False
-        
-        # Block localhost
-        if hostname.lower() in ('localhost', '127.0.0.1', '::1'):
-            return False
-        
-        # Try to resolve and check if it's a private IP
-        try:
-            # Get IP address
-            ip_str = socket.gethostbyname(hostname)
-            ip = ipaddress.ip_address(ip_str)
-            
-            # Block private IP ranges
-            if ip.is_private or ip.is_loopback or ip.is_reserved:
-                return False
-        except (socket.gaierror, ValueError):
-            # If we can't resolve, allow it (will fail later in httpx)
-            pass
-        
-        return True
-    except Exception:
-        return False
-
-
 def normalize_redirect_location(location: str, origin_url: str) -> str:
     """
     Normalize a redirect Location header to an absolute URL.
