@@ -305,8 +305,13 @@ async def proxy_request(
     if request.method in ('POST', 'PUT', 'PATCH'):
         body = await request.body()
     
+    # Phase 9: Start timing for latency measurement
+    start_time = time.time()
+    
     # Make request to origin with redirect following disabled
-    async with httpx.AsyncClient(follow_redirects=False, timeout=30.0) as client:
+    # Phase 9: Use configurable timeout
+    timeout_seconds = settings.REQUEST_TIMEOUT
+    async with httpx.AsyncClient(follow_redirects=False, timeout=timeout_seconds) as client:
         try:
             response = await client.request(
                 method=request.method,
@@ -316,6 +321,19 @@ async def proxy_request(
                 params=None,  # Query params already in origin_url
             )
         except httpx.RequestError as e:
+            # Phase 9: Log error
+            latency_ms = int((time.time() - start_time) * 1000)
+            logger.error(
+                f"Error fetching origin: {str(e)}",
+                extra={
+                    'client_ip': request.client.host if request.client else 'unknown',
+                    'mirror_host': request.headers.get('host', ''),
+                    'origin_url': origin_url,
+                    'status_code': 502,
+                    'latency_ms': latency_ms,
+                    'user_agent': request.headers.get('user-agent', '')
+                }
+            )
             # Return error response
             return Response(
                 content=f"Error fetching origin: {str(e)}",
