@@ -421,6 +421,19 @@ async def proxy_request(
                     max_age=86400 * 30  # 30 days
                 )
             
+            # Phase 9: Log redirect
+            logger.info(
+                f"Proxy redirect: {origin_url} -> {mirror_location}",
+                extra={
+                    'client_ip': request.client.host if request.client else 'unknown',
+                    'mirror_host': request.headers.get('host', ''),
+                    'origin_url': origin_url,
+                    'status_code': response.status_code,
+                    'latency_ms': latency_ms,
+                    'user_agent': request.headers.get('user-agent', '')
+                }
+            )
+            
             return redirect_response
     
     # For non-redirect responses, filter headers and return content
