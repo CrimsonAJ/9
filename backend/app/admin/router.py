@@ -404,5 +404,56 @@ async def update_settings(
     return RedirectResponse(url="/admin/settings", status_code=status.HTTP_303_SEE_OTHER)
 
 
-# Import for stats
-from sqlalchemy import func
+# ==================== PHASE 9: DASHBOARD STATISTICS API ====================
+
+@router.get("/admin/api/stats")
+async def get_dashboard_stats(
+    current_admin: dict = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Phase 9: API endpoint for dashboard statistics.
+    Returns total sites, active sites, and system configuration.
+    """
+    # Get site counts
+    total_sites = await db.scalar(select(func.count(Site.id)))
+    active_sites = await db.scalar(select(func.count(Site.id)).where(Site.enabled == True))
+    
+    # Get all sites for detailed view
+    result = await db.execute(select(Site).order_by(Site.id))
+    sites = result.scalars().all()
+    
+    # Get global config
+    config_result = await db.execute(select(GlobalConfig).where(GlobalConfig.id == 1))
+    global_config = config_result.scalar_one_or_none()
+    
+    # Build response
+    return JSONResponse({
+        "total_sites": total_sites or 0,
+        "active_sites": active_sites or 0,
+        "inactive_sites": (total_sites or 0) - (active_sites or 0),
+        "rate_limit_config": {
+            "enabled": settings.ENABLE_RATE_LIMITING,
+            "max_requests": settings.RATE_LIMIT_REQUESTS,
+            "window_seconds": settings.RATE_LIMIT_WINDOW
+        },
+        "limits": {
+            "max_response_size_mb": settings.MAX_RESPONSE_SIZE_MB,
+            "request_timeout_seconds": settings.REQUEST_TIMEOUT
+        },
+        "sites": [
+            {
+                "id": site.id,
+                "mirror_root": site.mirror_root,
+                "source_root": site.source_root,
+                "enabled": site.enabled,
+                "session_mode": site.session_mode
+            }
+            for site in sites
+        ],
+        "global_config": {
+            "proxy_subdomains": global_config.proxy_subdomains if global_config else None,
+            "remove_ads": global_config.remove_ads if global_config else None,
+            "session_mode": global_config.session_mode if global_config else None
+        } if global_config else None
+    })
