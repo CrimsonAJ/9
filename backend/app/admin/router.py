@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Request, Form, HTTPException, status, Depends
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 import os
+import logging
 from typing import Optional
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin.auth import (
     verify_superadmin_credentials,
@@ -15,6 +16,9 @@ from app.config import settings
 from app.db.session import get_db
 from app.models.site import Site
 from app.models.global_config import GlobalConfig
+
+# Phase 9: Get logger for recent errors
+logger = logging.getLogger("proxibase")
 
 router = APIRouter()
 
