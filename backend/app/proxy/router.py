@@ -544,9 +544,38 @@ async def proxy_handler(
     """
     Main proxy handler for all non-admin requests.
     
+    Phase 9: Added rate limiting, SSRF protection, and structured logging.
     Matches incoming host against Site mirror_root and proxies to source_root.
     """
     host = request.headers.get('host', '')
+    client_ip = request.client.host if request.client else 'unknown'
+    
+    # Phase 9: Rate limiting check
+    if settings.ENABLE_RATE_LIMITING:
+        rate_limiter = get_rate_limiter()
+        if rate_limiter:
+            is_allowed, remaining = rate_limiter.is_allowed(client_ip)
+            
+            if not is_allowed:
+                retry_after = rate_limiter.get_retry_after(client_ip)
+                logger.warning(
+                    f"Rate limit exceeded for {client_ip}",
+                    extra={
+                        'client_ip': client_ip,
+                        'mirror_host': host,
+                        'status_code': 429,
+                    }
+                )
+                return Response(
+                    content=f"Rate limit exceeded. Try again in {retry_after} seconds.",
+                    status_code=429,
+                    headers={
+                        'Retry-After': str(retry_after),
+                        'X-RateLimit-Limit': str(settings.RATE_LIMIT_REQUESTS),
+                        'X-RateLimit-Remaining': '0',
+                        'X-RateLimit-Reset': str(retry_after)
+                    }
+                )
     
     # If host is admin host, don't proxy (return 404)
     if host == settings.ADMIN_HOST or host.startswith('0.0.0.0') or host.startswith('localhost'):
@@ -558,6 +587,10 @@ async def proxy_handler(
     # Find matching site
     site = await find_site_by_host(host, db)
     if not site:
+        logger.warning(
+            f"No site configured for host: {host}",
+            extra={'client_ip': client_ip, 'mirror_host': host, 'status_code': 404}
+        )
         return Response(
             content=f"No site configured for host: {host}",
             status_code=404
@@ -577,10 +610,20 @@ async def proxy_handler(
         mirror_root=site.mirror_root
     )
     
-    # SSRF protection
-    if not is_safe_origin_url(origin_url):
+    # Phase 9: SSRF protection with detailed reason
+    is_safe, reason = is_safe_origin_url(origin_url)
+    if not is_safe:
+        logger.warning(
+            f"SSRF blocked: {reason}",
+            extra={
+                'client_ip': client_ip,
+                'mirror_host': host,
+                'origin_url': origin_url,
+                'status_code': 403
+            }
+        )
         return Response(
-            content=f"Blocked: unsafe origin URL",
+            content=f"Blocked: {reason}",
             status_code=403
         )
     
