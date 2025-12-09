@@ -341,6 +341,37 @@ async def proxy_request(
                 media_type="text/plain"
             )
     
+    # Phase 9: Calculate latency
+    latency_ms = int((time.time() - start_time) * 1000)
+    
+    # Phase 9: Check response size for non-media content
+    content_type = response.headers.get('content-type', '')
+    content_length = response.headers.get('content-length')
+    max_size_bytes = settings.MAX_RESPONSE_SIZE_MB * 1024 * 1024
+    
+    # Only check size for non-media content
+    is_media = any(media_type in content_type.lower() for media_type in [
+        'image/', 'video/', 'audio/', 'application/octet-stream'
+    ])
+    
+    if not is_media and content_length:
+        if int(content_length) > max_size_bytes:
+            logger.warning(
+                f"Response size exceeds limit: {content_length} bytes",
+                extra={
+                    'client_ip': request.client.host if request.client else 'unknown',
+                    'mirror_host': request.headers.get('host', ''),
+                    'origin_url': origin_url,
+                    'status_code': 413,
+                    'latency_ms': latency_ms,
+                }
+            )
+            return Response(
+                content=f"Response too large: {int(content_length) / (1024*1024):.1f}MB exceeds {settings.MAX_RESPONSE_SIZE_MB}MB limit",
+                status_code=413,
+                media_type="text/plain"
+            )
+    
     # === PHASE 8: COOKIE JAR - STORE COOKIES ===
     if session_id and effective_config.get('session_mode') == 'cookie_jar':
         # Extract Set-Cookie headers from origin response
