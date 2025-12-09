@@ -11,6 +11,8 @@ import httpx
 from urllib.parse import urlparse, urljoin, urlunparse, parse_qs, urlencode
 import ipaddress
 import socket
+import time
+import logging
 from typing import Optional, Tuple
 
 from app.db.session import get_db
@@ -33,6 +35,12 @@ from app.core.cookie_manager import (
     get_cookies,
     build_cookie_header
 )
+# Phase 9: Import security and rate limiting
+from app.core.security import is_safe_origin_url
+from app.core.rate_limiter import get_rate_limiter
+
+# Phase 9: Set up logger
+logger = logging.getLogger("proxibase")
 
 router = APIRouter()
 
